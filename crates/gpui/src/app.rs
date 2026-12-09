@@ -1811,7 +1811,11 @@ impl App {
         })
     }
 
-    pub(crate) fn open_window_sync<V: 'static + Render>(
+    /// Opens the window before returning, like [`Self::open_window`] without the wait.
+    /// Fincode opens its windows with it because its callers need the handle, and the
+    /// window's first drawn frame, in the same turn; `open_window` remains for callers
+    /// that can wait.
+    pub fn open_window_sync<V: 'static + Render>(
         &mut self,
         options: crate::WindowOptions,
         build_root_view: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
