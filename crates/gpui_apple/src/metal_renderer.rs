@@ -18,7 +18,7 @@ use objc2_core_video::{
     CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
 };
 use objc2_foundation::{NSRange, NSString};
-#[cfg(any(test, feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 use objc2_metal::MTLCommandBufferStatus;
 #[cfg(target_os = "macos")]
 use objc2_metal::MTLCopyAllDevices;
@@ -131,7 +131,7 @@ struct InFlightSubmission {
 impl InFlightSubmission {
     fn try_acquire(unfinished: &Arc<AtomicU32>) -> Option<Self> {
         unfinished
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < MAX_UNFINISHED_SUBMISSIONS).then_some(count + 1)
             })
             .ok()?;
@@ -1863,7 +1863,7 @@ impl MetalRenderer {
         drawables_in_flight.fetch_add(1, Ordering::Relaxed);
         let block = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLDrawable>>| {
             drawables_in_flight
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                     count.checked_sub(1)
                 })
                 .ok();
@@ -7295,7 +7295,7 @@ mod present_wait_timing_tests {
             std::thread::sleep(REFRESH);
         }
         let mut times = Vec::new();
-        let mut drawables = HashSet::default();
+        let mut drawables = HashSet::new();
         let mut presents_with_drawables_in_flight = 0;
         let cpu_start = process_cpu();
         for _ in 0..600 {

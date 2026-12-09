@@ -87,7 +87,9 @@ impl WrappedLine {
                 let addition = if !expand { Pixels::ZERO }
                     else if anchor >= visible_end { width - (anchor - start_x) }
                     else { extra * (opportunities.partition_point(|position| *position <= anchor) as f32 / opportunities.len() as f32) };
-                runs[boundary.run_ix].glyphs[boundary.glyph_ix].position.x = glyph.position.x + shift + addition;
+                if let Some(position) = runs[boundary.run_ix].glyphs.position_mut(boundary.glyph_ix) {
+                    position.x = glyph.position.x + shift + addition;
+                }
             }
             if expand {
                 shift += width - (end_x - start_x);

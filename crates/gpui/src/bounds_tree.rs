@@ -290,11 +290,15 @@ where
     }
 
     /// Whether `bounds` has a positive width and height and an origin that is
-    /// a number, which is what filing it in cells takes.
+    /// a number, which is what filing it in cells takes. The sizes are also
+    /// compared with themselves because `ScaledPixels` orders NaN above every
+    /// number, so `>` alone would let a NaN size through.
     #[allow(clippy::eq_op)]
     fn has_area(bounds: &Bounds<U>) -> bool {
         bounds.size.width > U::default()
             && bounds.size.height > U::default()
+            && bounds.size.width == bounds.size.width
+            && bounds.size.height == bounds.size.height
             && bounds.origin.x == bounds.origin.x
             && bounds.origin.y == bounds.origin.y
     }

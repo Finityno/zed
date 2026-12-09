@@ -4184,13 +4184,7 @@ impl Window {
         if let Some(window) = self.platform_window.as_test() {
             window.set_mouse_position(self.mouse_position);
         }
-        let scale_factor = self.platform_window.scale_factor();
-        if self.scale_factor != scale_factor {
-            self.scale_factor = scale_factor;
-            if let Some(layout_engine) = self.layout_engine.as_mut() {
-                layout_engine.clear_layout_cache();
-            }
-        }
+        self.scale_factor = self.platform_window.scale_factor();
         self.viewport_size = self.platform_window.content_size();
         cx.sync_window_update_display(self);
         self.mouse_position = self.platform_window.mouse_position();
@@ -5108,10 +5102,6 @@ impl Window {
         }
         if !cx.mode.skip_drawing() {
             self.frame_work.stats.frames += 1;
-            self.layout_engine
-                .as_mut()
-                .unwrap()
-                .clear_if_scale_factor_changed(self.scale_factor);
             if self.scale_factor != self.last_atlas_scale_factor && self.refreshing {
                 let scale_factor = self.scale_factor;
                 self.sprite_atlas.remove_where(&mut |key| match key {
@@ -7779,11 +7769,6 @@ impl Window {
     #[cfg(test)]
     pub(crate) fn clear_layout_cache(&mut self) {
         self.layout_engine.as_mut().unwrap().clear_layout_cache();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn layout_node_count(&self) -> usize {
-        self.layout_engine.as_ref().unwrap().node_count()
     }
 
     /// Compute the layout for the given id within the given available space.
@@ -13000,6 +12985,18 @@ mod tests {
 
         fn remove(&self, key: &crate::AtlasKey) {
             self.0.remove(key);
+        }
+
+        fn remove_where(&self, predicate: &mut dyn FnMut(&crate::AtlasKey) -> bool) {
+            self.0.remove_where(predicate);
+        }
+
+        fn texture_bytes(&self, texture_id: crate::AtlasTextureId) -> usize {
+            self.0.texture_bytes(texture_id)
+        }
+
+        fn take_glyphs_invalidated(&self) -> bool {
+            self.0.take_glyphs_invalidated()
         }
 
         fn frame_index(&self) -> u64 {

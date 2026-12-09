@@ -655,6 +655,7 @@ fn paint_spans(view: &Range<PaintIndex>, draw: &Range<PaintIndex>) -> bool {
             && a.accessed_element_states_index == b.accessed_element_states_index
             && a.tab_handle_index == b.tab_handle_index
             && a.painted_positions_index == b.painted_positions_index
+            && a.painted_images_index == b.painted_images_index
             && a.line_layout_index == b.line_layout_index
             && a.a11y_actions_index == b.a11y_actions_index
     };
@@ -756,6 +757,8 @@ impl PaintIndex {
             tab_handle_index: self.tab_handle_index - from.tab_handle_index + to.tab_handle_index,
             painted_positions_index: self.painted_positions_index - from.painted_positions_index
                 + to.painted_positions_index,
+            painted_images_index: self.painted_images_index - from.painted_images_index
+                + to.painted_images_index,
             line_layout_index: self
                 .line_layout_index
                 .shifted(&from.line_layout_index, &to.line_layout_index),
@@ -773,6 +776,7 @@ impl PaintIndex {
             && self.accessed_element_states_index == other.accessed_element_states_index
             && self.tab_handle_index == other.tab_handle_index
             && self.painted_positions_index == other.painted_positions_index
+            && self.painted_images_index == other.painted_images_index
             && self.line_layout_index == other.line_layout_index
             && self.a11y_actions_index == other.a11y_actions_index
     }

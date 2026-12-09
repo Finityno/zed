@@ -714,7 +714,7 @@ mod tests {
     fn open_window(cx: &mut TestAppContext) -> Fixture {
         let spin_in = Rc::new(Cell::new(SpinIn::Nowhere));
         let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), {
+            cx.open_window_sync(WindowOptions::default(), {
                 let spin_in = spin_in.clone();
                 move |_, cx| {
                     let worker = cx.new(|_| Worker { spin_in });
@@ -884,7 +884,7 @@ mod tests {
     fn focus_listeners_count_as_focus(cx: &mut TestAppContext) {
         let _knobs = Knobs::defaults();
         let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |_, cx| {
+            cx.open_window_sync(WindowOptions::default(), |_, cx| {
                 cx.new(|cx| Focusable {
                     handle: cx.focus_handle(),
                 })
@@ -1193,7 +1193,7 @@ mod tests {
         profiler::set_view_timing(ViewTimingMode::OnSlowDraws);
         let spin_rows = Rc::new(Cell::new(false));
         let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), {
+            cx.open_window_sync(WindowOptions::default(), {
                 let spin_rows = spin_rows.clone();
                 move |_, cx| {
                     let rows = (0..3)
@@ -1284,7 +1284,7 @@ mod tests {
         let _knobs = Knobs::set(Duration::from_millis(1), DrawResourceSampling::Off);
         profiler::set_view_timing(ViewTimingMode::Always);
         let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |_, cx| {
+            cx.open_window_sync(WindowOptions::default(), |_, cx| {
                 let identity = cx.new(|_| Cached);
                 cx.new(|_| HandwrittenHost { identity })
             })

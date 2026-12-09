@@ -599,7 +599,9 @@ impl Window {
                 let tile = self
                     .sprite_atlas
                     .get_or_insert_with(params.clone().into(), &mut || {
-                        let (size, bytes) = self.text_system().rasterize_glyph(&params)?;
+                        let (size, bytes) = self
+                            .text_system()
+                            .rasterize_glyph_with_bounds(&params, raster_bounds)?;
                         Ok(Some((size, Cow::Owned(bytes))))
                     })?
                     .expect("Callback above only errors or returns Some");

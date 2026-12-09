@@ -836,7 +836,7 @@ impl Window {
                 node,
                 prepaint,
             });
-            cursor = gap_range.end.clone();
+            cursor = gap_range.end;
             next_record = gap + gap_nested + 1;
         }
         let stretch_start = self.prepaint_index();
@@ -1122,7 +1122,7 @@ impl Window {
             self.offset_cycle_stack = offsets_before;
             self.glass_content = glass_before;
             self.leave_gap(inherited, true);
-            cursor = gap_range.end.clone();
+            cursor = gap_range.end;
         }
         stretches.push((cursor.clone(), self.paint_index()));
         self.reuse_paint_moved(

@@ -426,6 +426,9 @@ impl MetalAtlasTextures {
             .context("allocating atlas texture")?;
         let byte_size = metal_texture.allocatedSize().max(pixel_bytes);
 
+        let generation = self.next_texture_generation;
+        self.next_texture_generation = self.next_texture_generation.wrapping_add(1);
+
         let texture_list = self
             .textures_mut(kind)
             .context("Metal does not render subpixel sprites")?;
@@ -435,9 +438,6 @@ impl MetalAtlasTextures {
             texture_list.textures.push(None);
             index
         });
-
-        let generation = self.next_texture_generation;
-        self.next_texture_generation = self.next_texture_generation.wrapping_add(1);
 
         let atlas_texture = MetalAtlasTexture {
             id: AtlasTextureId {

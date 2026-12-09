@@ -149,6 +149,17 @@ impl TaffyLayoutEngine {
         true
     }
 
+    /// Drops every kept node so the next frame lays out from scratch, which
+    /// tests use to compare a retained layout with a fresh one. Safe between
+    /// draws for the reason [`Self::reclaim_idle_capacity`] gives.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn clear_layout_cache(&mut self) {
+        let mut taffy = TaffyTree::new();
+        taffy.disable_rounding();
+        self.taffy = taffy;
+        self.retention.forget_all();
+    }
+
     #[cfg(test)]
     fn node_high_water(&self) -> usize {
         self.node_high_water

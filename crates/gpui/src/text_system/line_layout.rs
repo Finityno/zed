@@ -119,6 +119,16 @@ impl ShapedGlyphs {
         self.glyphs.iter_mut().map(|glyph| &mut glyph.position)
     }
 
+    /// Moving a glyph leaves the index order intact, so a single position can be edited.
+    pub(crate) fn position_mut(&mut self, glyph_ix: usize) -> Option<&mut Point<Pixels>> {
+        self.glyphs.get_mut(glyph_ix).map(|glyph| &mut glyph.position)
+    }
+
+    /// The number of glyphs the buffer can hold without reallocating.
+    pub fn capacity(&self) -> usize {
+        self.glyphs.capacity()
+    }
+
     /// Append a glyph in paint order.
     pub fn push(&mut self, glyph: ShapedGlyph) {
         if let Some(last) = self.last() {
@@ -944,11 +954,6 @@ impl LineLayoutCache {
         current_frame.used_wrapped_lines.clear();
     }
 
-    #[cfg(test)]
-    pub(crate) fn last_frame_wrapped_line_count(&self) -> usize {
-        self.state.borrow().previous_frame.used_wrapped_lines.len()
-    }
-
     pub fn layout_wrapped_line<Text>(
         &self,
         text: Text,
@@ -1560,11 +1565,11 @@ mod tests {
         }];
 
         let cold_cache = LineLayoutCache::new(Arc::new(NoopTextSystem::new()), Arc::default());
-        let cold = cold_cache.layout_wrapped_line("ab", px(0.), &runs, Some(px(0.)), None);
+        let (cold, _) = cold_cache.layout_wrapped_line("ab", px(0.), &runs, Some(px(0.)), None);
 
         let warm_cache = LineLayoutCache::new(Arc::new(NoopTextSystem::new()), Arc::default());
         warm_cache.layout_wrapped_line("ab", px(0.), &runs, Some(-px(0.)), None);
-        let warm = warm_cache.layout_wrapped_line("ab", px(0.), &runs, Some(px(0.)), None);
+        let (warm, _) = warm_cache.layout_wrapped_line("ab", px(0.), &runs, Some(px(0.)), None);
 
         assert_eq!(warm.wrap_boundaries, cold.wrap_boundaries);
     }
@@ -1578,10 +1583,10 @@ mod tests {
         }];
         let cache = LineLayoutCache::new(Arc::new(NoopTextSystem::new()), Arc::default());
 
-        let unclamped = cache.layout_wrapped_line(text, px(14.), &runs, Some(px(50.)), None);
+        let (unclamped, _) = cache.layout_wrapped_line(text, px(14.), &runs, Some(px(50.)), None);
         assert!(unclamped.wrap_boundaries.len() > 1);
 
-        let clamped = cache.layout_wrapped_line(text, px(14.), &runs, Some(px(50.)), Some(1));
+        let (clamped, _) = cache.layout_wrapped_line(text, px(14.), &runs, Some(px(50.)), Some(1));
         assert!(clamped.wrap_boundaries.is_empty());
     }
 }

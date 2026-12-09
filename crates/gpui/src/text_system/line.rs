@@ -2522,10 +2522,11 @@ mod pre_cull_regression_tests {
         fn insert(
             &mut self,
             kind: crate::AtlasTextureKind,
+            is_image: bool,
             size: Size<DevicePixels>,
             bytes: &[u8],
         ) -> Result<AtlasTile> {
-            let tile = self.backend.insert(kind, size, bytes)?;
+            let tile = self.backend.insert(kind, is_image, size, bytes)?;
             self.live.insert((tile.texture_id.index, tile.tile_id));
             Ok(tile)
         }
@@ -2534,6 +2535,10 @@ mod pre_cull_regression_tests {
             if self.live.remove(&(tile.texture_id.index, tile.tile_id)) {
                 self.retired += 1;
             }
+        }
+
+        fn texture_bytes(&self, texture_id: crate::AtlasTextureId) -> usize {
+            self.backend.texture_bytes(texture_id)
         }
     }
 
@@ -2578,6 +2583,18 @@ mod pre_cull_regression_tests {
 
         fn remove(&self, key: &crate::AtlasKey) {
             self.0.lock().remove(key);
+        }
+
+        fn remove_where(&self, predicate: &mut dyn FnMut(&crate::AtlasKey) -> bool) {
+            self.0.lock().remove_where(predicate);
+        }
+
+        fn texture_bytes(&self, texture_id: crate::AtlasTextureId) -> usize {
+            self.0.lock().texture_bytes(texture_id)
+        }
+
+        fn take_glyphs_invalidated(&self) -> bool {
+            self.0.lock().glyphs_invalidated_flag().take()
         }
 
         fn frame_index(&self) -> u64 {

@@ -358,12 +358,6 @@ impl TextSystem {
         names
     }
 
-    /// Counts the times fonts were added, which can change how text already
-    /// shaped would shape now.
-    pub(crate) fn font_generation(&self) -> usize {
-        self.font_generation.load(Ordering::Acquire)
-    }
-
     /// Add a font's data to the text system.
     ///
     /// Cached font resolution and line layouts are invalidated after installation.
@@ -960,11 +954,6 @@ impl WindowTextSystem {
     ) -> Result<Arc<crate::AdmittedLineLayout>, crate::TextAllocationError> {
         let run = FontRun { len: source.as_str().len(), font_id };
         self.line_layout_cache.layout_line_admitted(source, font_size, run)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn last_frame_wrapped_line_count(&self) -> usize {
-        self.line_layout_cache.last_frame_wrapped_line_count()
     }
 
     /// Shape the given line, at the given font_size, for painting to the screen.

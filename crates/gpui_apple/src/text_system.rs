@@ -829,7 +829,7 @@ impl AppleTextSystemState {
             let font_id = match self.font_ids_by_postscript_name.get(&postscript_name) {
                 Some(font_id) => *font_id,
                 None if source.platform_coverage() == gpui::TextPlatformCoverage::ObservedUnbounded => {
-                    self.id_for_native_font(font.clone())
+                    self.id_for_native_font(font)
                 }
                 None => {
                     #[cfg(feature = "text-allocation-validation")]

@@ -823,10 +823,14 @@ impl PlatformTextSystem for GlyphBoxTextSystem {
     /// glyphs of different characters paint differently.
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
         let mut layout = self.0.layout_line(text, font_size, runs);
-        for glyph in layout.runs.iter_mut().flat_map(|run| run.glyphs.iter_mut()) {
-            if let Some(character) = text[glyph.index..].chars().next() {
-                glyph.id = GlyphId(character as u32 + 16);
+        for run in &mut layout.runs {
+            let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+            for glyph in &mut glyphs {
+                if let Some(character) = text[glyph.index..].chars().next() {
+                    glyph.id = GlyphId(character as u32 + 16);
+                }
             }
+            run.glyphs = crate::ShapedGlyphs::from_vec(glyphs);
         }
         layout
     }
