@@ -77,6 +77,7 @@ pub struct WindowsPlatform {
     suspend_resume_notification: RefCell<Option<HPOWERNOTIFY>>,
     power_saving_notification: RefCell<Option<HPOWERNOTIFY>>,
     disable_direct_composition: bool,
+    windows_build_number: u32,
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
     system_notifications: RefCell<SystemNotificationState>,
@@ -279,6 +280,7 @@ impl WindowsPlatform {
             .is_ok_and(|value| value == "true" || value == "1");
         let background_executor = BackgroundExecutor::new(dispatcher.clone());
         let foreground_executor = ForegroundExecutor::new(dispatcher);
+        let system_notifications = SystemNotificationState::new(&foreground_executor);
 
         let drop_target_helper: Option<IDropTargetHelper> = if !headless {
             Some(unsafe {
@@ -308,11 +310,12 @@ impl WindowsPlatform {
             suspend_resume_notification: RefCell::new(None),
             power_saving_notification: RefCell::new(None),
             disable_direct_composition,
+            windows_build_number: windows_build_number(),
             has_package_identity: has_package_identity(),
             drop_target_helper,
             invalidate_devices: Arc::new(AtomicBool::new(false)),
             app_identity: RefCell::new(None),
-            system_notifications: RefCell::new(SystemNotificationState::new()),
+            system_notifications: RefCell::new(system_notifications),
         })
     }
 
@@ -330,22 +333,36 @@ impl WindowsPlatform {
             });
     }
 
-    fn generate_creation_info(&self, frame_clocks: Arc<FrameClocks>) -> WindowCreationInfo {
-        WindowCreationInfo {
+    fn generate_creation_info(
+        &self,
+        frame_clocks: Arc<FrameClocks>,
+    ) -> Result<WindowCreationInfo> {
+        let directx_devices = self
+            .inner
+            .state
+            .directx_devices
+            .borrow()
+            .clone()
+            .context("cannot open windows while headless")?;
+        Ok(WindowCreationInfo {
             icon: self.icon,
             executor: self.foreground_executor.clone(),
             current_cursor: self.inner.state.current_cursor.get(),
             cursor_visible: self.inner.state.cursor_visible.clone(),
-            drop_target_helper: self.drop_target_helper.clone().unwrap(),
+            drop_target_helper: self
+                .drop_target_helper
+                .clone()
+                .context("Windows drag-and-drop helper is unavailable")?,
             validation_number: self.inner.validation_number,
             main_receiver: self.inner.main_receiver.clone(),
             platform_window_handle: self.handle,
+            windows_build_number: self.windows_build_number,
             disable_direct_composition: self.disable_direct_composition,
-            directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
+            directx_devices,
             invalidate_devices: self.invalidate_devices.clone(),
             frame_clocks,
             draw_coordinator: self.inner.state.draw_coordinator.clone(),
-        }
+        })
     }
 
     fn set_dock_menus(&self, menus: Vec<MenuItem>) {
@@ -1323,7 +1340,7 @@ impl Platform for WindowsPlatform {
             Some(clocks) if self.is_windowed() => clocks.clone(),
             _ => return Err(anyhow!("cannot open windows while headless")),
         };
-        let window = WindowsWindow::new(handle, options, self.generate_creation_info(frame_clocks))?;
+        let window = WindowsWindow::new(handle, options, self.generate_creation_info(frame_clocks)?)?;
         let handle = window.get_raw_handle();
         window.state.registered_with_platform.set(true);
         self.raw_window_handles.write().push(TrackedWindow {
@@ -1496,21 +1513,17 @@ impl Platform for WindowsPlatform {
 
     fn show_system_notification(&self, notification: gpui::SystemNotification) {
         let app_identity = self.app_identity.borrow().clone();
-        self.system_notifications
-            .borrow_mut()
-            .show(
-                self.has_package_identity,
-                app_identity
-                    .as_ref()
-                    .map(|(identifier, name)| (identifier.as_str(), name.as_str())),
-                notification,
-            )
-            .log_err();
+        self.system_notifications.borrow().show(
+            self.has_package_identity,
+            app_identity,
+            notification,
+        );
     }
 
     fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
-        self.system_notifications.borrow_mut().dismiss(tag);
-        Task::ready(())
+        self.system_notifications
+            .borrow()
+            .dismiss(&self.foreground_executor, tag)
     }
 
     fn on_system_notification_response(
@@ -2083,6 +2096,7 @@ pub(crate) struct WindowCreationInfo {
     pub(crate) validation_number: usize,
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
+    pub(crate) windows_build_number: u32,
     pub(crate) disable_direct_composition: bool,
     pub(crate) directx_devices: DirectXDevices,
     /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices

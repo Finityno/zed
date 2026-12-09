@@ -38,7 +38,7 @@ use crate::{
     FocusHandle, InspectorElementId, LayoutId, Pixels, Point, Size, Style, Window,
     util::FluentBuilder, window::with_element_arena,
 };
-use collections::FxHashMap;
+use gpui_util::collections::{FxHashMap, FxHasher};
 use std::{
     any::Any,
     fmt::{self, Debug, Display},
@@ -228,31 +228,37 @@ pub trait ParentElement {
 #[derive(Clone, Debug)]
 pub struct GlobalElementId {
     ids: Arc<[ElementId]>,
-    hash: u64,
+    hash: PathHash,
 }
 
-/// The hash of an empty id path; every path hash is folded from it with
-/// [`extend_path_hash`], one id at a time, so the window can keep the hash
-/// of each prefix of its id stack and never re-hash a path.
-pub(crate) const EMPTY_PATH_HASH: u64 = 0;
+/// The hash of an element id path. Every path hash is folded from [`PathHash::EMPTY`] with
+/// [`PathHash::extend`], one id at a time, so the window can keep the hash of each prefix
+/// of its id stack and never re-hash a path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct PathHash(u64);
 
-/// The hash of the path `prefix` + `id`, given the hash of `prefix`.
-pub(crate) fn extend_path_hash(prefix: u64, id: &ElementId) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = collections::FxHasher::with_seed(prefix as usize);
-    id.hash(&mut hasher);
-    hasher.finish()
+impl PathHash {
+    /// The hash of an empty id path.
+    pub(crate) const EMPTY: Self = Self(0);
+
+    /// The hash of this path with `id` appended.
+    pub(crate) fn extend(self, id: &ElementId) -> Self {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = FxHasher::with_seed(self.0 as usize);
+        id.hash(&mut hasher);
+        Self(hasher.finish())
+    }
 }
 
 impl GlobalElementId {
     pub(crate) fn new(ids: &[ElementId]) -> Self {
-        let hash = ids.iter().fold(EMPTY_PATH_HASH, extend_path_hash);
+        let hash = ids.iter().fold(PathHash::EMPTY, PathHash::extend);
         Self::with_hash(ids, hash)
     }
 
     /// `ids` with its hash already known, as the window's id stack keeps it.
-    pub(crate) fn with_hash(ids: &[ElementId], hash: u64) -> Self {
-        debug_assert_eq!(hash, ids.iter().fold(EMPTY_PATH_HASH, extend_path_hash));
+    pub(crate) fn with_hash(ids: &[ElementId], hash: PathHash) -> Self {
+        debug_assert_eq!(hash, ids.iter().fold(PathHash::EMPTY, PathHash::extend));
         Self {
             ids: Arc::from(ids),
             hash,
@@ -260,7 +266,7 @@ impl GlobalElementId {
     }
 
     pub(crate) fn accesskit_node_id(&self) -> accesskit::NodeId {
-        accesskit::NodeId(self.hash)
+        accesskit::NodeId(self.hash.0)
     }
 }
 
@@ -288,7 +294,7 @@ impl Eq for GlobalElementId {}
 
 impl std::hash::Hash for GlobalElementId {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash);
+        state.write_u64(self.hash.0);
     }
 }
 
@@ -300,14 +306,14 @@ impl std::hash::Hash for GlobalElementId {
 /// id stack that is dropped id by id once the frame is done.
 #[derive(Default)]
 pub(crate) struct GlobalElementIdCache {
-    previous: FxHashMap<u64, GlobalElementId>,
-    current: FxHashMap<u64, GlobalElementId>,
+    previous: FxHashMap<PathHash, GlobalElementId>,
+    current: FxHashMap<PathHash, GlobalElementId>,
     shrink: crate::util::CapacityShrink,
 }
 
 impl GlobalElementIdCache {
     /// The global id of `path`, one already handed out if there is one.
-    pub(crate) fn get(&mut self, path: &[ElementId], hash: u64) -> GlobalElementId {
+    pub(crate) fn get(&mut self, path: &[ElementId], hash: PathHash) -> GlobalElementId {
         if let Some(id) = self.current.get(&hash)
             && *id.ids == *path
         {
@@ -962,7 +968,7 @@ mod global_element_id_tests {
     /// different paths differ even where their hashes are made to meet.
     #[test]
     fn global_ids_compare_and_hash_by_path() {
-        let hash = |id: &GlobalElementId| collections::FxBuildHasher.hash_one(id);
+        let hash = |id: &GlobalElementId| gpui_util::collections::FxBuildHasher.hash_one(id);
         let row = GlobalElementId::new(&cached_path(&["root", "table", "row"]));
         let same_row = GlobalElementId::new(&cached_path(&["root", "table", "row"]));
         assert_eq!(row, same_row);
@@ -986,8 +992,8 @@ mod global_element_id_tests {
     fn global_ids_are_reused_while_their_path_is_in_use() {
         let row = cached_path(&["root", "table", "row"]);
         let cell = cached_path(&["root", "table", "cell"]);
-        let row_hash = row.iter().fold(EMPTY_PATH_HASH, extend_path_hash);
-        let cell_hash = cell.iter().fold(EMPTY_PATH_HASH, extend_path_hash);
+        let row_hash = row.iter().fold(PathHash::EMPTY, PathHash::extend);
+        let cell_hash = cell.iter().fold(PathHash::EMPTY, PathHash::extend);
         let mut cache = GlobalElementIdCache::default();
 
         let first = cache.get(&row, row_hash);
@@ -1038,7 +1044,7 @@ mod global_element_id_tests {
     }
 
     fn fx_hash(value: &impl Hash) -> u64 {
-        let mut hasher = collections::FxHasher::default();
+        let mut hasher = FxHasher::default();
         value.hash(&mut hasher);
         hasher.finish()
     }
@@ -1142,7 +1148,7 @@ mod global_element_id_tests {
         let cached = started.elapsed();
         let started = std::time::Instant::now();
         for _ in 0..n {
-            acc ^= GlobalElementId::new(std::hint::black_box(&ids)).hash;
+            acc ^= GlobalElementId::new(std::hint::black_box(&ids)).hash.0;
         }
         let build = started.elapsed();
         eprintln!(

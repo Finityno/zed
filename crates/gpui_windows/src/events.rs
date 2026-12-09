@@ -502,13 +502,24 @@ impl WindowsWindowInner {
     }
 
     fn handle_close_msg(&self) -> Option<isize> {
-        let mut callback = self.state.callbacks.should_close.take()?;
-        let should_close = callback();
-        self.state.callbacks.should_close.set(Some(callback));
-        if should_close { None } else { Some(0) }
+        if let Some(mut callback) = self.state.callbacks.should_close.take() {
+            let should_close = callback();
+            self.state.callbacks.should_close.set(Some(callback));
+            if !should_close {
+                return Some(0);
+            }
+        }
+
+        // DefWindowProcW would destroy the HWND before GPUI processes the close.
+        // Leave native destruction to WindowsWindow::drop.
+        if let Some(callback) = self.state.callbacks.close.take() {
+            callback();
+        }
+        Some(0)
     }
 
     fn handle_destroy_msg(&self, handle: HWND) -> Option<isize> {
+        self.destroyed.set(true);
         // From here on the handle value may be reused by a new window, which
         // must not receive this one's frames; see `close_one_window`.
         self.state.frame_request.close();

@@ -95,7 +95,8 @@ fn elapsed_micros(trace: &Trace) -> u64 {
     trace.start.elapsed().as_micros() as u64
 }
 
-pub(crate) fn present(hwnd: HWND, direct_composition: bool, status: i32) {
+/// The renderer's present observer while a case runs.
+fn present(hwnd: HWND, direct_composition: bool, status: i32) {
     if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -451,6 +452,7 @@ fn interactive_frame_lifecycle() {
         }
     }
     ACTIVE.store(true, Ordering::SeqCst);
+    gpui_d3d11::set_present_observer(Some(present));
     mark(&format!(
         "pid={} case={case} DirectComposition={}",
         std::process::id(),
@@ -647,4 +649,5 @@ fn interactive_frame_lifecycle() {
     });
     assert!(DONE.load(Ordering::SeqCst), "native regression did not complete");
     ACTIVE.store(false, Ordering::SeqCst);
+    gpui_d3d11::set_present_observer(None);
 }

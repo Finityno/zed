@@ -47,7 +47,9 @@ pub fn into_google(
                     }
                 }
                 MessageContent::Thinking { .. } => {}
-                MessageContent::RedactedThinking(_) | MessageContent::Compaction(_) => {}
+                MessageContent::RedactedThinking(_)
+                | MessageContent::Compaction(_)
+                | MessageContent::ReasoningEffort { .. } => {}
                 MessageContent::Image(image) => {
                     mapped_parts.push(Part::InlineDataPart(InlineDataPart {
                         inline_data: GenerativeContentBlob {
@@ -705,6 +707,7 @@ mod tests {
                         }),
                     ],
                     output: None,
+                    loaded_tools: Vec::new(),
                 })],
                 cache: false,
                 reasoning_details: None,

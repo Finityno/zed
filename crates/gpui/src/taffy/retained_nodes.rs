@@ -17,7 +17,7 @@ use crate::{
     AbsoluteLength, AlignItems, App, AvailableSpace, DefiniteLength, Edges, GridTemplate, Length,
     Pixels, Size, Style, Window, util::round_to_device_pixel,
 };
-use collections::{FxHashMap, FxHashSet, FxHasher};
+use gpui_util::collections::{FxHashMap, FxHashSet, FxHasher};
 use smallvec::SmallVec;
 use std::{
     any::Any,

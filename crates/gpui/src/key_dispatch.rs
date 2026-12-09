@@ -53,7 +53,7 @@ use crate::{
     Action, ActionRegistry, App, DispatchPhase, EntityId, FocusId, KeyBinding, KeyContext, Keymap,
     Keystroke, ModifiersChangedEvent, Window, util::CapacityShrink,
 };
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 use smallvec::SmallVec;
 use std::{
     any::{Any, TypeId},
@@ -158,7 +158,7 @@ impl DispatchTree {
         let mut paths = FxHashMap::default();
         let mut fingerprint = self.dispatch_path_hash(0, &mut paths);
         for (focus_id, node_id) in &self.focusable_node_ids {
-            let mut hasher = collections::FxHasher::default();
+            let mut hasher = gpui_util::collections::FxHasher::default();
             focus_id.hash(&mut hasher);
             self.dispatch_path_hash(node_id.0, &mut paths)
                 .hash(&mut hasher);
@@ -192,7 +192,7 @@ impl DispatchTree {
             let Some(node) = self.nodes.get(index) else {
                 continue;
             };
-            let mut hasher = collections::FxHasher::default();
+            let mut hasher = gpui_util::collections::FxHasher::default();
             hash.hash(&mut hasher);
             node.context.hash(&mut hasher);
             node.focus_id.hash(&mut hasher);

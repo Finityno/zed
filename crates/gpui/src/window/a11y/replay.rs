@@ -46,7 +46,7 @@ use crate::{
     window::a11y::{A11y, A11yActionListener},
 };
 use accesskit::{Action, NodeId};
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 use std::{mem, ops::Range};
 
 /// One thing building a frame's accessibility tree did.

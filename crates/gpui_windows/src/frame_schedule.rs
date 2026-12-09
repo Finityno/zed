@@ -635,10 +635,9 @@ pub(crate) enum Count {
     HandOff,
     HandOffWake,
     Paint,
-    Present,
 }
 
-const COUNT_KINDS: usize = Count::Present as usize + 1;
+const COUNT_KINDS: usize = Count::Paint as usize + 1;
 
 #[allow(clippy::declare_interior_mutable_const, reason = "only used to initialize COUNTERS")]
 const ZERO: AtomicU64 = AtomicU64::new(0);
@@ -711,7 +710,7 @@ pub fn frame_counters() -> FrameCounters {
         hand_offs: get(Count::HandOff),
         hand_off_wakes: get(Count::HandOffWake),
         paints: get(Count::Paint),
-        presents: get(Count::Present),
+        presents: gpui_d3d11::present_count(),
     }
 }
 

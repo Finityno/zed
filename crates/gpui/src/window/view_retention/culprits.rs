@@ -14,7 +14,7 @@
 
 use super::{ViewRebuildReason, moving::MoveRefusal};
 use crate::EntityId;
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 use std::{any::TypeId, backtrace::Backtrace, cell::RefCell, sync::OnceLock};
 
 /// How often, in frames, the counts are logged.

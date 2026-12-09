@@ -1007,4 +1007,229 @@ mod tests {
         assert_eq!(retired.insert(unit_bounds(0)), 1);
         assert_eq!(retired.insert(unit_bounds(0)), 2);
     }
+
+    // Scenario suite shared with the self-balancing tree upstream keeps: the
+    // grid hands out no shared orders by primitive kind, so the oracle is the
+    // plain "one above the greatest intersecting order".
+
+    const ITEM_COUNT: usize = 2_500;
+
+    fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<f32> {
+        Bounds {
+            origin: Point { x, y },
+            size: Size { width, height },
+        }
+    }
+
+    fn assert_matches_oracle(tree: &mut BoundsTree<f32>, items: &[Bounds<f32>], label: &str) {
+        let mut inserted: Vec<(Bounds<f32>, u32)> = Vec::with_capacity(items.len());
+        for (item_index, item) in items.iter().enumerate() {
+            let expected = expected_ordering(&inserted, item);
+            assert_eq!(
+                tree.insert(*item),
+                expected,
+                "{label}: item {item_index} {item:?}"
+            );
+            inserted.push((*item, expected));
+        }
+    }
+
+    fn log_uniform(rng: &mut impl Rng, min: f32, max: f32) -> f32 {
+        rng.random_range(min.ln()..max.ln()).exp()
+    }
+
+    fn overlap_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        (0..ITEM_COUNT)
+            .map(|_| {
+                bounds(
+                    rng.random_range(0.0..200.0),
+                    rng.random_range(0.0..200.0),
+                    rng.random_range(10.0..100.0),
+                    rng.random_range(10.0..100.0),
+                )
+            })
+            .collect()
+    }
+
+    fn nested_shrinking_scenario() -> Vec<Bounds<f32>> {
+        (0..ITEM_COUNT)
+            .map(|item_index| {
+                let inset = item_index as f32 * 0.2;
+                bounds(inset, inset, 1_200.0 - inset * 2.0, 1_000.0 - inset * 2.0)
+            })
+            .collect()
+    }
+
+    fn nested_growing_scenario() -> Vec<Bounds<f32>> {
+        let mut items = nested_shrinking_scenario();
+        items.reverse();
+        items
+    }
+
+    fn clusters_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        let centers: Vec<(f32, f32)> = (0..24)
+            .map(|_| {
+                (
+                    rng.random_range(0.0..4_000.0),
+                    rng.random_range(0.0..3_000.0),
+                )
+            })
+            .collect();
+        (0..ITEM_COUNT)
+            .map(|_| {
+                let (center_x, center_y) = centers[rng.random_range(0..centers.len())];
+                bounds(
+                    center_x + rng.random_range(-60.0..60.0),
+                    center_y + rng.random_range(-60.0..60.0),
+                    rng.random_range(1.0..40.0),
+                    rng.random_range(1.0..40.0),
+                )
+            })
+            .collect()
+    }
+
+    fn grid_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        let columns = 50;
+        (0..ITEM_COUNT)
+            .map(|item_index| {
+                let column = (item_index % columns) as f32;
+                let row = (item_index / columns) as f32;
+                if rng.random_ratio(1, 10) {
+                    bounds(
+                        column * 20.0 - 5.0,
+                        row * 20.0 - 5.0,
+                        rng.random_range(20.0..90.0),
+                        rng.random_range(20.0..90.0),
+                    )
+                } else {
+                    bounds(column * 20.0, row * 20.0, 20.0, 20.0)
+                }
+            })
+            .collect()
+    }
+
+    fn stripes_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        (0..ITEM_COUNT)
+            .map(|item_index| {
+                let offset = (item_index % 200) as f32 * 18.0;
+                if item_index % 2 == 0 {
+                    bounds(0.0, offset, 3_600.0, rng.random_range(4.0..24.0))
+                } else {
+                    bounds(offset, 0.0, rng.random_range(4.0..24.0), 3_600.0)
+                }
+            })
+            .collect()
+    }
+
+    fn overlay_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        (0..ITEM_COUNT)
+            .map(|item_index| {
+                if item_index % 250 == 249 {
+                    bounds(
+                        rng.random_range(-50.0..50.0),
+                        rng.random_range(-50.0..50.0),
+                        rng.random_range(800.0..1_200.0),
+                        rng.random_range(600.0..900.0),
+                    )
+                } else {
+                    bounds(
+                        rng.random_range(0.0..1_000.0),
+                        rng.random_range(0.0..800.0),
+                        rng.random_range(2.0..60.0),
+                        rng.random_range(2.0..20.0),
+                    )
+                }
+            })
+            .collect()
+    }
+
+    fn random_scenario(rng: &mut impl Rng) -> Vec<Bounds<f32>> {
+        (0..ITEM_COUNT)
+            .map(|_| {
+                bounds(
+                    rng.random_range(-500.0..3_000.0),
+                    rng.random_range(-500.0..2_000.0),
+                    log_uniform(rng, 0.5, 2_000.0),
+                    log_uniform(rng, 0.5, 2_000.0),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_oracle_scenarios() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let scenarios = [
+            ("overlap", overlap_scenario(&mut rng)),
+            ("nested shrinking", nested_shrinking_scenario()),
+            ("nested growing", nested_growing_scenario()),
+            ("clusters", clusters_scenario(&mut rng)),
+            ("grid", grid_scenario(&mut rng)),
+            ("stripes", stripes_scenario(&mut rng)),
+            ("overlay", overlay_scenario(&mut rng)),
+            ("random", random_scenario(&mut rng)),
+        ];
+        for (label, items) in &scenarios {
+            assert_matches_oracle(&mut BoundsTree::default(), items, label);
+        }
+    }
+
+    #[test]
+    fn test_union_keeps_exact_corners() {
+        let mut tree = BoundsTree::<f32>::default();
+        assert_eq!(tree.insert(bounds(0.0, 0.0, 0.1, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(-1000.0, 0.0, 1.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(0.09999, 0.0, 1.0, 10.0)), 2);
+    }
+
+    #[test]
+    fn test_touching_edges() {
+        let mut tree = BoundsTree::<f32>::default();
+        assert_eq!(tree.insert(bounds(0.0, 0.0, 10.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(10.0, 0.0, 10.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(0.0, 10.0, 10.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(10.0, 10.0, 10.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(-10.0, -10.0, 10.0, 10.0)), 1);
+        assert_eq!(tree.insert(bounds(9.0, 9.0, 2.0, 2.0)), 2);
+
+        let mut rng = rand::rngs::StdRng::seed_from_u64(11);
+        let items: Vec<_> = (0..ITEM_COUNT)
+            .map(|_| {
+                bounds(
+                    rng.random_range(0..40) as f32 * 5.0,
+                    rng.random_range(0..40) as f32 * 5.0,
+                    rng.random_range(0..6) as f32 * 5.0,
+                    rng.random_range(0..6) as f32 * 5.0,
+                )
+            })
+            .collect();
+        assert_matches_oracle(&mut BoundsTree::default(), &items, "touching");
+    }
+
+    #[test]
+    fn test_negative_coordinates() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(13);
+        let items: Vec<_> = (0..ITEM_COUNT)
+            .map(|_| {
+                bounds(
+                    rng.random_range(-5_000.0..-1_000.0),
+                    rng.random_range(-5_000.0..-1_000.0),
+                    log_uniform(&mut rng, 1.0, 1_500.0),
+                    log_uniform(&mut rng, 1.0, 1_500.0),
+                )
+            })
+            .collect();
+        assert_matches_oracle(&mut BoundsTree::default(), &items, "negative coordinates");
+    }
+
+    #[test]
+    fn test_clear_reuse() {
+        let mut tree = BoundsTree::<f32>::default();
+        for seed in 15..18 {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+            let items = random_scenario(&mut rng);
+            tree.clear();
+            assert_matches_oracle(&mut tree, &items, &format!("clear reuse seed {seed}"));
+        }
+    }
 }

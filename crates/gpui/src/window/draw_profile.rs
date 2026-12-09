@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use scheduler::Instant;
 
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 
 use crate::{
     App, DRAW_QUIET_GAP, DrawBreakdown, DrawResourceSampling, DrawResources, EntityId,

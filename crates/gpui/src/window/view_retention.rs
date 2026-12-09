@@ -68,7 +68,7 @@ use crate::{
     GroupHitboxes, HitboxId, LayoutId, OpacityCycle, Pixels, SharedString, Size, Style,
     StyleRefinement, Task, TextShimmerStyle, TextStyle, view::ViewName,
 };
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 use dependencies::{
     AmbientReads, DependencyChange, DependencyRecording, Recorded, RenderDependencies,
 };
@@ -472,7 +472,7 @@ pub(crate) struct ViewRetention {
     hover_reads: RefCell<Vec<HoverRead>>,
     /// The views notified since the last frame was drawn, without the views
     /// around them.
-    notified: collections::FxHashSet<EntityId>,
+    notified: gpui_util::collections::FxHashSet<EntityId>,
     /// Records reads of the pointer and modifier keys while views are drawn.
     pub(crate) ambient_reads: AmbientReads,
     /// The stretches of `hovers` that views nested in the ones being drawn
@@ -816,12 +816,12 @@ impl RetainedViews {
     fn push(&mut self, record: ViewRecord) -> usize {
         let index = self.records.len();
         match self.by_id.entry(record.id.clone()) {
-            collections::hash_map::Entry::Vacant(entry) => {
+            std::collections::hash_map::Entry::Vacant(entry) => {
                 entry.insert(index);
             }
             // A view drawn twice in one frame can be drawn again from neither
             // record, since a record found by its id could be either.
-            collections::hash_map::Entry::Occupied(entry) => {
+            std::collections::hash_map::Entry::Occupied(entry) => {
                 let first = *entry.get();
                 self.records[first].paint = PaintStatus::Unpainted;
             }
@@ -1077,7 +1077,7 @@ impl Window {
     /// Notes the views notified since the last frame, as the frame begins.
     pub(crate) fn begin_retained_views_frame(
         &mut self,
-        notified: &collections::FxHashSet<EntityId>,
+        notified: &gpui_util::collections::FxHashSet<EntityId>,
     ) {
         let font_generation = self.text_system().font_generation();
         let retention = &mut self.view_retention;

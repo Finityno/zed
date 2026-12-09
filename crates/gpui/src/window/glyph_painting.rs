@@ -14,7 +14,7 @@ use crate::{
     WindowBackgroundAppearance, WrappedLineLayout, scene::GlyphWatermark,
 };
 use anyhow::Result;
-use collections::{FxBuildHasher, FxHashMap};
+use gpui_util::collections::{FxBuildHasher, FxHashMap};
 use smallvec::SmallVec;
 use std::{borrow::Cow, hash::BuildHasher, mem, ops::Range, sync::Arc};
 

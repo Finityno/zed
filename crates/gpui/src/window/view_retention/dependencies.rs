@@ -10,7 +10,7 @@
 //! entity access, update and notification.
 
 use crate::{App, EntityId, EntityMap};
-use collections::{FxHashMap, FxHashSet, TypeIdHashMap};
+use gpui_util::collections::{FxHashMap, FxHashSet, TypeIdHashMap};
 use std::{
     any::TypeId,
     cell::{Cell, RefCell},

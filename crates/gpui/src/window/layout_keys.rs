@@ -21,7 +21,7 @@
 
 use super::Window;
 use crate::{AnyElement, App, AvailableSpace, ElementId, Pixels, Size};
-use collections::FxBuildHasher;
+use gpui_util::collections::FxBuildHasher;
 use smallvec::SmallVec;
 use std::{hash::BuildHasher, mem, sync::OnceLock};
 

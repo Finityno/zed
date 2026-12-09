@@ -133,6 +133,7 @@ pub struct WindowsWindowState {
 
 pub(crate) struct WindowsWindowInner {
     hwnd: HWND,
+    pub(crate) destroyed: Cell<bool>,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
     drop_target_helper: IDropTargetHelper,
     pub(crate) state: WindowsWindowState,
@@ -147,6 +148,7 @@ pub(crate) struct WindowsWindowInner {
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
     pub(crate) parent_hwnd: Option<HWND>,
+    windows_build_number: u32,
 }
 
 impl WindowsWindowState {
@@ -182,8 +184,13 @@ impl WindowsWindowState {
         };
         let border_offset = WindowBorderOffset::default();
         let restore_from_minimized = None;
-        let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
-            .context("Creating DirectX renderer")?;
+        let renderer = DirectXRenderer::new(
+            hwnd,
+            directx_devices,
+            disable_direct_composition,
+            system_font_rendering_params().into(),
+        )
+        .context("Creating DirectX renderer")?;
         let callbacks = Callbacks::default();
         let input_handler = None;
         let pending_surrogate = None;
@@ -341,6 +348,7 @@ impl WindowsWindowInner {
 
         Ok(Rc::new(Self {
             hwnd,
+            destroyed: Cell::new(false),
             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
             drop_target_helper: context.drop_target_helper.clone(),
             state,
@@ -355,6 +363,7 @@ impl WindowsWindowInner {
             platform_window_handle: context.platform_window_handle,
             system_settings: WindowsSystemSettings::new(),
             parent_hwnd: context.parent_hwnd,
+            windows_build_number: context.windows_build_number,
         }))
     }
 
@@ -534,6 +543,7 @@ struct WindowCreateContext {
     main_receiver: PriorityQueueReceiver<RunnableVariant>,
     platform_window_handle: HWND,
     appearance: WindowAppearance,
+    windows_build_number: u32,
     disable_direct_composition: bool,
     directx_devices: DirectXDevices,
     invalidate_devices: Arc<AtomicBool>,
@@ -590,6 +600,7 @@ impl WindowsWindow {
             validation_number,
             main_receiver,
             platform_window_handle,
+            windows_build_number,
             disable_direct_composition,
             directx_devices,
             invalidate_devices,
@@ -688,6 +699,7 @@ impl WindowsWindow {
             main_receiver,
             platform_window_handle,
             appearance,
+            windows_build_number,
             disable_direct_composition,
             directx_devices,
             invalidate_devices,
@@ -773,20 +785,27 @@ impl rwh::HasDisplayHandle for WindowsWindow {
 
 impl Drop for WindowsWindow {
     fn drop(&mut self) {
+        if self.0.destroyed.get() {
+            return;
+        }
         self.0.dialog_owner.close();
         // Nothing draws a dropped window again; its destruction is deferred
         // (below) and no clock may keep invalidating it.
         self.0.state.frame_request.close();
-        unsafe { ShowWindowAsync(self.0.hwnd, SW_HIDE).ok().log_err() };
-        // `DestroyWindow` below sends `WM_SHOWWINDOW`; without a callback the
-        // resulting visibility report has nothing to notify.
+        // Hiding the HWND can report deactivation and visibility changes after
+        // the GPUI window is gone.
+        self.0.state.callbacks.active_status_change.take();
         self.0.state.callbacks.visibility_change.take();
+        unsafe { ShowWindowAsync(self.0.hwnd, SW_HIDE).ok().log_err() };
         // clone this `Rc` to prevent early release of the pointer
         let this = self.0.clone();
         self.0
             .executor
             .spawn(async move {
                 this.dialog_owner.when_idle().await;
+                if this.destroyed.get() {
+                    return;
+                }
                 let handle = this.hwnd;
                 unsafe {
                     RevokeDragDrop(handle).log_err();
@@ -1113,26 +1132,27 @@ impl PlatformWindow for WindowsWindow {
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
         self.state.background_appearance.set(background_appearance);
         let hwnd = self.0.hwnd;
+        let build_number = self.0.windows_build_number;
 
         // using Dwm APIs for Mica and MicaAlt backdrops.
         // others follow the set_window_composition_attribute approach
         match background_appearance {
             WindowBackgroundAppearance::Opaque => {
-                set_window_composition_attribute(hwnd, None, 0);
+                set_window_composition_attribute(hwnd, build_number, None, 0);
             }
             WindowBackgroundAppearance::Transparent => {
-                set_window_composition_attribute(hwnd, None, 2);
+                set_window_composition_attribute(hwnd, build_number, None, 2);
             }
             WindowBackgroundAppearance::Blurred => {
-                set_window_composition_attribute(hwnd, Some((0, 0, 0, 0)), 4);
+                set_window_composition_attribute(hwnd, build_number, Some((0, 0, 0, 0)), 4);
             }
             WindowBackgroundAppearance::MicaBackdrop => {
                 // DWMSBT_MAINWINDOW => MicaBase
-                dwm_set_window_composition_attribute(hwnd, 2);
+                dwm_set_window_composition_attribute(hwnd, build_number, 2);
             }
             WindowBackgroundAppearance::MicaAltBackdrop => {
                 // DWMSBT_TABBEDWINDOW => MicaAlt
-                dwm_set_window_composition_attribute(hwnd, 4);
+                dwm_set_window_composition_attribute(hwnd, build_number, 4);
             }
         }
     }
@@ -1869,6 +1889,9 @@ fn configure_created_window(
 ) -> Result<()> {
     set_non_rude_hwnd(hwnd, true);
     configure_dwm_dark_mode(hwnd, appearance);
+    if params.kind == WindowKind::PopUp {
+        hide_dwm_border(hwnd, this.windows_build_number);
+    }
     this.state.border_offset.update(hwnd)?;
     let placement = retrieve_window_placement(
         hwnd,
@@ -1998,13 +2021,10 @@ fn retrieve_window_placement(
     Ok(placement)
 }
 
-fn dwm_set_window_composition_attribute(hwnd: HWND, backdrop_type: u32) {
-    let mut version = unsafe { std::mem::zeroed() };
-    let status = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut version) };
-
+fn dwm_set_window_composition_attribute(hwnd: HWND, windows_build_number: u32, backdrop_type: u32) {
     // DWMWA_SYSTEMBACKDROP_TYPE is available only on version 22621 or later
     // using SetWindowCompositionAttributeType as a fallback
-    if !status.is_ok() || version.dwBuildNumber < 22621 {
+    if windows_build_number < 22621 {
         return;
     }
 
@@ -2022,11 +2042,32 @@ fn dwm_set_window_composition_attribute(hwnd: HWND, backdrop_type: u32) {
     }
 }
 
-fn set_window_composition_attribute(hwnd: HWND, color: Option<Color>, state: u32) {
-    let mut version = unsafe { std::mem::zeroed() };
-    let status = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut version) };
+/// Pop-ups are created as overlapped windows, which Windows 11 outlines with its window border.
+fn hide_dwm_border(hwnd: HWND, windows_build_number: u32) {
+    // DWMWA_BORDER_COLOR is available only on Windows 11 (build 22000) or later
+    if windows_build_number < 22000 {
+        return;
+    }
 
-    if !status.is_ok() || version.dwBuildNumber < 17763 {
+    let color = DWMWA_COLOR_NONE;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &color as *const _ as *const _,
+            std::mem::size_of_val(&color) as u32,
+        )
+        .log_err();
+    }
+}
+
+fn set_window_composition_attribute(
+    hwnd: HWND,
+    windows_build_number: u32,
+    color: Option<Color>,
+    state: u32,
+) {
+    if windows_build_number < 17763 {
         return;
     }
 
