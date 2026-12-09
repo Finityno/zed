@@ -34,7 +34,7 @@ fn is_dedicated_size(size: Size<DevicePixels>) -> bool {
     size.width.0 > DEDICATED_TEXTURE_THRESHOLD || size.height.0 > DEDICATED_TEXTURE_THRESHOLD
 }
 
-pub(crate) struct DirectXAtlas {
+pub struct DirectXAtlas {
     state: Mutex<AtlasState<DirectXAtlasTextures>>,
     glyphs_invalidated: AtlasInvalidationFlag,
 }
@@ -63,7 +63,7 @@ struct DirectXAtlasTexture {
 }
 
 impl DirectXAtlas {
-    pub(crate) fn new(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Self {
+    pub fn new(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Self {
         let state = AtlasState::new(DirectXAtlasTextures {
             device: device.clone(),
             device_context: device_context.clone(),
@@ -489,18 +489,18 @@ impl DirectXAtlasTexture {
 }
 
 /// A CPU-side copy of an atlas texture, rows tightly packed.
-#[cfg(test)]
-pub(crate) struct TextureReadback {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) width: u32,
-    pub(crate) bytes_per_pixel: u32,
+#[cfg(any(test, feature = "test-support"))]
+pub struct TextureReadback {
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub bytes_per_pixel: u32,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl TextureReadback {
     /// The bytes actually resident on the GPU for `bounds`, tightly packed, so a test can
     /// compare them against what was handed to `upload`.
-    pub(crate) fn region(&self, bounds: Bounds<DevicePixels>) -> Vec<u8> {
+    pub fn region(&self, bounds: Bounds<DevicePixels>) -> Vec<u8> {
         let bytes_per_pixel = self.bytes_per_pixel as usize;
         let row_bytes = self.width as usize * bytes_per_pixel;
         let tile_row_bytes = bounds.size.width.0 as usize * bytes_per_pixel;
@@ -514,19 +514,19 @@ impl TextureReadback {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl DirectXAtlas {
     /// Whether a key currently resolves to a tile. `PlatformAtlas::contains` is gated behind
     /// gpui's `test-support` feature, which is not on for a plain `cargo test -p gpui_windows`,
     /// so this is an inherent method instead.
-    pub(crate) fn contains_key(&self, key: &AtlasKey) -> bool {
+    pub fn contains_key(&self, key: &AtlasKey) -> bool {
         self.state.lock().contains(key)
     }
 
     /// Copies an atlas texture back to the CPU so tests can assert that what the GPU holds
     /// matches what was uploaded — the only way to catch a tile that was allocated and
     /// cached but never actually filled, or one that a later upload overwrote.
-    pub(crate) fn read_back(&self, id: AtlasTextureId) -> Option<TextureReadback> {
+    pub fn read_back(&self, id: AtlasTextureId) -> Option<TextureReadback> {
         use windows::Win32::Graphics::Direct3D11::{
             D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_USAGE_STAGING,
         };

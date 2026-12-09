@@ -10,3 +10,6 @@ pub(crate) use gpui_d3d11::{
     FAST_RECOVERY_ATTEMPTS, FailedRecovery, RecoveryAttempts, SLOW_RECOVERY_INTERVAL,
     try_to_recover_from_device_lost,
 };
+
+#[cfg(test)]
+pub(crate) use gpui_d3d11::DirectXAtlas;

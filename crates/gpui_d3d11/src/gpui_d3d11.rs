@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::RwLock;
 use windows::Win32::Foundation::HWND;
 
-pub(crate) use directx_atlas::*;
+pub use directx_atlas::DirectXAtlas;
+#[cfg(feature = "test-support")]
+pub use directx_atlas::TextureReadback;
 pub use directx_devices::{
     DEVICE_REBUILD_FAILED, DirectXDevices, FAST_RECOVERY_ATTEMPTS, FailedRecovery,
     RecoveryAttempts, SLOW_RECOVERY_INTERVAL, try_to_recover_from_device_lost,

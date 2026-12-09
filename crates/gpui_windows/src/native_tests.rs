@@ -27,7 +27,7 @@
 //! ends the test process (exit code 90) if a case stops making progress.
 
 use gpui::{
-    App, AppContext, Application, AsyncApp, Bounds, Context, InteractiveElement, IntoElement,
+    AppContext, Application, AsyncApp, Bounds, Context, InteractiveElement, IntoElement,
     ParentElement, QuitMode, Render, Styled, Window, WindowBounds, WindowHandle, WindowOptions,
     div, point, px, rgb, size,
 };
@@ -300,7 +300,7 @@ impl Render for View {
     }
 }
 
-fn open(cx: &mut App, index: usize) -> (WindowHandle<View>, Arc<AtomicUsize>) {
+async fn open(cx: &AsyncApp, index: usize) -> (WindowHandle<View>, Arc<AtomicUsize>) {
     let renders = Arc::new(AtomicUsize::new(0));
     let view_renders = renders.clone();
     let window = cx
@@ -319,6 +319,7 @@ fn open(cx: &mut App, index: usize) -> (WindowHandle<View>, Arc<AtomicUsize>) {
                 })
             },
         )
+        .await
         .unwrap();
     (window, renders)
 }
@@ -401,7 +402,7 @@ async fn recover_with_window_churn(
     cx: &mut AsyncApp,
     start_recovery: impl FnOnce(),
 ) {
-    let (transient, _) = cx.update(|cx| open(cx, 2));
+    let (transient, _) = open(cx, 2).await;
     pause(cx, 300).await;
     PAUSE_RECOVERY.store(true, Ordering::SeqCst);
     start_recovery();
@@ -410,7 +411,7 @@ async fn recover_with_window_churn(
     transient
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
-    let (replacement, _) = cx.update(|cx| open(cx, 2));
+    let (replacement, _) = open(cx, 2).await;
     assert!(wait_for_phase(cx, RECOVERY_FINISHED, 250).await);
     replacement
         .update(cx, |view, _, cx| {
@@ -478,9 +479,9 @@ fn interactive_frame_lifecycle() {
     let test_platform = platform.clone();
     Application::with_platform(platform).run(move |cx| {
         cx.set_quit_mode(QuitMode::Explicit);
-        let (first, _) = open(cx, 0);
-        let (second, second_renders) = open(cx, 1);
         cx.spawn(async move |cx| {
+            let (first, _) = open(cx, 0).await;
+            let (second, second_renders) = open(cx, 1).await;
             let a = first
                 .update(cx, |_, window, _| {
                     window.activate_window();

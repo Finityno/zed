@@ -2167,7 +2167,7 @@ impl WgpuRendererCore {
                     PrimitiveBatch::Surfaces(_surfaces) => {}
                 }
             }
-            if let Some(queries) = queries.as_deref_mut() {
+            if let Some(queries) = &mut queries {
                 queries.pass_ending(&mut pass);
             }
 

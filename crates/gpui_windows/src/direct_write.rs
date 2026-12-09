@@ -3398,7 +3398,7 @@ mod glyph_pipeline_tests {
                                 };
 
                                 let tile = atlas
-                                    .get_or_insert_with(AtlasKey::Glyph(params.clone()), &mut || {
+                                    .get_or_insert_with(AtlasKey::Glyph(params), &mut || {
                                         Ok(Some((size, Cow::Owned(bytes.clone()))))
                                     })
                                     .expect("atlas allocation should succeed")
@@ -3445,7 +3445,7 @@ mod glyph_pipeline_tests {
         // Read each atlas texture back once and compare every tile that lives in it. Reading
         // after ALL inserts is what makes overwrites visible: a tile can be correct when it is
         // written and clobbered by a later allocation.
-        let mut readbacks: Vec<(AtlasTextureId, crate::directx_atlas::TextureReadback)> =
+        let mut readbacks: Vec<(AtlasTextureId, gpui_d3d11::TextureReadback)> =
             Vec::new();
         let mut blank = Vec::new();
         let mut corrupted = Vec::new();
